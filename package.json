@@ -1,0 +1,15 @@
+{
+  "name": "pawfund-me",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/ui.js && node --check public/config.js && node --check public/views/dashboard.js && node --check public/views/application.js && node --check public/views/content.js && node --check public/views/funding.js && node --check public/views/proof.js"
+  }
+}
