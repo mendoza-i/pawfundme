@@ -1,101 +1,156 @@
-# PAWFUND Me — recovered V1.2
+<p align="center">
+  <img src="public/mascot.png" alt="PAWFUND Me mascot: a chocolate-brown Aspin and a calico cat sharing a heart" width="160">
+</p>
 
-**Recovered:** November 13, 2026 · Asia/Manila. **Status:** local workspace only; no deployment or GitHub push.
+<h1 align="center">PAWFUND Me</h1>
 
-The original website, brown Aspin/calico branding, backend, and detailed project record were reconstructed from your supplied transcript. All 16 integration checks pass. Browser checks were not rerun because the browser-control tool was unavailable.
+<p align="center">
+  <b>Little paws. Lots of love.</b><br>
+  A transparent way to support small animal shelters in the Philippines, follow every rescue, and find a forever friend.
+</p>
 
-Read [the recovery record](docs/RECOVERY-2026-11-13.md) for exactly what was restored, repaired, and verified. The missing intermediate Git history and old user data were not recovered. Documents dated November 7–8 below are historical records; their publication and validation statements refer to that earlier session.
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="PAWFUND Me home page" width="860">
+</p>
 
-The canonical repository remains `mendoza-i/pawfundme`; future work uses `main` only. This recovery is saved locally as a new checkpoint, without impersonating any missing original release tag.
+---
 
-## Start here
+## Why PAWFUND Me exists
 
-- Run the website: Node.js 24+, `npm ci`, then `npm start`; open `http://localhost:3000`.
-- Product and planning: [project record](docs/PROJECT.md).
-- Recovery details and limits: [recovery record](docs/RECOVERY-2026-11-13.md).
+Small shelters and rescue volunteers in the Philippines do a lot with very little. Donors want to help, but they rarely see what their money actually did. That gap makes giving feel risky.
 
-## Product decisions at a glance
+PAWFUND Me closes it. Every animal has a story you can follow from **rescue → care → adoption → follow-up**. Every peso a shelter reports is dated and kept on record. Every receipt and vet record ends up in one place. And every shelter is checked before it appears, then checked again every year.
 
-| Area              | Current decision                                   | Rationale and boundary                                                                               |
-| ----------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| People served     | Small Philippine shelters and rescue volunteers    | Free core participation; actual pilot city/partners and demand remain unvalidated                    |
-| Care and adoption | One continuing animal journey                      | Link needs, care updates and suitable homes; donations never buy adoption priority                   |
-| Transparency      | Dated evidence with clear provenance labels        | Shelter reports and attached receipts are distinct from independent provider confirmation            |
-| Money             | Direct to a reviewed shelter destination           | No wallet, escrow or integrated gateway; reported amounts are not reconciled transactions            |
-| Changed plans     | State unused-support policy before payment         | Donations generally final subject to rights/provider rules; no blanket refund waiver                 |
-| Screening         | Private applications and shelter-led review        | App supports decisions and follow-up, not a guarantee of adopter safety                              |
-| Brand             | Chocolate-brown Aspin and calico cat               | Accepted cute berry/lavender/cream identity, readable dark text and locally hosted fonts             |
-| Stack             | Node 24, SQLite, browser modules                   | No paid runtime service or third-party runtime dependency; persistent hosting still has to be chosen |
-| Distribution      | Lightweight Facebook/community recruitment         | User lacks time for formal interviews; no real outreach or conversion result is claimed              |
-| Revisions         | `main` only, stable commits/tags and dated records | Preserve portfolio growth without multiple working branches or rewriting earlier history             |
+**The promise:** your help goes straight to a real, verified shelter, and you can see what it became.
 
-The detailed record contains **40 functional requirements, 13 non-functional requirements, 8 validation hypotheses, 6 operational prerequisites and 15 decision records**. Each decision records its source, timing, alternatives, consequences and revisit triggers. The original foundation was assembled on November 7; November 8 updates the explicit repository and branch policy rather than backdating prior decisions.
+## What you can do
 
-- [Foundation and discussion context](docs/project/FOUNDATION.md)
-- [Requirements and acceptance register](docs/project/REQUIREMENTS.md)
-- [Decision index](docs/decisions/README.md)
-- [Exact Git chronology](docs/project/CHRONOLOGY.md)
-- [Current main-only workflow](docs/project/REPOSITORY_POLICY.md)
-- [Maintenance process for future revisions](docs/project/MAINTENANCE.md)
+### For donors
 
-## Run
+- **Choose what your gift buys.** Pick one item from a shelter's care plan, such as dry food or a vet visit, give at least ₱50, and get a reference code to put in your transfer note.
+- **See the receipt.** Once a shelter confirms your gift, it has to post a receipt photo for that item. Until it does, the item publicly shows "Receipt pending".
+- **Follow the money.** The funding record shows every change a shelter reports, with dates, notes and charts. Corrections are added as new entries, never edits.
+- **Give directly.** Money goes to the shelter's own reviewed GCash or bank account. PAWFUND Me never holds it.
 
-Requires **Node.js 24+**. There are no third-party runtime dependencies, paid APIs, or compile steps.
+<p align="center">
+  <img src="docs/screenshots/choose-gift.png" alt="Choosing what a gift buys" height="520">
+  &nbsp;
+  <img src="docs/screenshots/mobile.png" alt="Find a friend on a phone" height="520">
+</p>
+
+### For adopters
+
+- **Meet the animals.** Swipe through each animal's photos, read their story, temperament and the kind of home they need.
+- **Apply privately.** Your answers go only to that shelter. A private reference lets you check your status or withdraw.
+- **Adopt fairly.** Donating never buys adoption priority.
+
+<p align="center">
+  <img src="docs/screenshots/animal.png" alt="An animal profile with a photo slideshow" width="860">
+</p>
+
+### For shelters
+
+- **One shelter desk** for animals, care requests, care updates with receipt photos, gifts to confirm, and adoption applications with follow-up reminders.
+- **Free to join.** No platform fees. Donors pay you directly.
+- **Verified once a year.** See [Trust and safety](#trust-and-safety).
+
+## Transparency you can see
+
+<p align="center">
+  <img src="docs/screenshots/impact.png" alt="Impact stats and reported support over time" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/funding-record.png" alt="Funding record charts" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/receipts.png" alt="Receipts and records gallery at the end of a care request" width="860">
+</p>
+
+Every update carries an honest label:
+
+| Label                  | What it means                                                        |
+| ---------------------- | -------------------------------------------------------------------- |
+| **Shelter-reported**   | The shelter says so. Not independently checked.                      |
+| **Receipt attached**   | A redacted receipt or record photo is posted.                        |
+| **Provider-confirmed** | A PAWFUND Me reviewer contacted the clinic or store and confirmed it. |
+
+## Trust and safety
+
+Only real shelters are listed. Before going public, and again every year, each shelter submits:
+
+- an official document: BAI registration, SEC certificate, mayor's or business permit, barangay certification, or a city vet office endorsement
+- the representative's government ID and a selfie holding it
+- at least three new photos of the facility and animals
+- a partner veterinarian's contact details
+- a screenshot of the donation account showing the account holder's name
+
+A reviewer approves only after ticking every check: the document number confirmed with the issuing office, a reverse image search on the photos, a call to the vet, and a live video walk-through of the facility. When verification lapses, the shelter is hidden and stops receiving gifts automatically.
+
+ID photos are stored privately, seen only by reviewers, and deleted when no longer needed.
+
+<p align="center">
+  <img src="docs/screenshots/verification-review.png" alt="Review team checking a shelter's verification" width="640">
+</p>
+
+## Try it locally
+
+You need [Node.js](https://nodejs.org/) **24 or newer**. There's nothing else to install.
 
 ```sh
 npm ci
 npm start
 ```
 
-The server uses port 3000 by default. In your local browser, open that port and choose **For shelters**. The fictional demo has two entry points: **Explore the shelter demo** and **Explore admin review**. Use fictional information only. `npm run dev` restarts the server as code changes.
+Open <http://localhost:3000>. The demo is full of fictional shelters, animals and amounts. Choose **For shelters**, then:
 
-Data persists in ignored `data/pawfund.sqlite`; uploaded images are in `data/photos/`. Never point the shared demo at a real shelter database. Restarting preserves data; Git commits do not back it up.
+- **Explore the shelter demo** to use the shelter desk
+- **Explore admin review** to review verifications and reports
 
-## Pages and workflows
-
-| Page                           | Behavior                                                                                                                |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Home                           | Care requests, animal introductions, transparency, shelter invitation                                                   |
-| Find a cause                   | Category, city, request-status filters; search and sorting                                                              |
-| Care request                   | Cost breakdown, change-of-use policy, reported progress, dated evidence, reviewed shelter payment link                  |
-| Find a friend                  | Species, city, adoption-status filters; search and sorting                                                              |
-| Animal                         | Story, temperament, suitable home, associated care record, adoption application                                         |
-| Shelters                       | Directory search and city filter; individual profile, animals, needs, updates                                           |
-| Apply                          | Private form, household agreement, privacy consent, one-time tracking reference                                         |
-| Check an application           | Private status lookup and withdrawal before closure; no applicant answers or internal notes shown                       |
-| Shelter workspace              | Overview, animals, drafts, campaigns, care updates, application review, follow-up completion, profile, password changes |
-| Admin review                   | Shelter approval, changed payment destinations, concern resolution, admin-only evidence confirmation                    |
-| About, FAQ, adoption guide     | Mission, practical questions, preparation and screening workflow                                                        |
-| Transparency, privacy, reports | Evidence definitions, data handling, private concern submission                                                         |
-
-Amounts are dated shelter reports, not a payment ledger. PAWFUND Me does not hold or process money. Fictional demo shelters cannot add real donation links. Payment-destination changes on non-demo shelters stay pending until admin approval. Draft animals, linked campaigns, and their care updates stay out of public results.
-
-Adoption applications get an unguessable private reference. Save it after submission; the app does not send email or persist it in browser storage. Anyone holding it can see the limited status and withdraw an open application. The reference is hashed in the database. Withdrawn applications cannot be reopened by staff. Marking an application adopted also updates the animal's status and schedules a private follow-up reminder. Staff perform the actual conversations, meetings, agreements, handover, and contact.
-
-## Validation
+Run the checks and tests:
 
 ```sh
 npm run check
 npm test
 ```
 
-The integration suite covers authentication, private applications, tracking and withdrawal, draft visibility, ownership, shelter approval, payment changes, evidence permissions, reports, follow-up, password/session rotation, persistence, and a fresh production configuration. It uses isolated temporary databases and no external services.
+## How it's built
 
-Optional browser tests require Playwright and an installed Chromium browser:
+| Part     | Choice                                                         |
+| -------- | -------------------------------------------------------------- |
+| Server   | Node.js 24, no frameworks                                      |
+| Database | SQLite (built into Node), stored in `data/`                    |
+| Website  | Plain HTML, CSS and JavaScript modules; charts drawn in SVG    |
+| Cost     | No paid services and no third-party runtime packages           |
 
-```sh
-npm install --no-save --package-lock=false playwright
-node test/full-site.browser.mjs
+```
+server.js            the whole backend: pages, API, storage, demo data
+public/              the website
+  app.js             page routing and public pages
+  config.js          shared rules (gift minimum, verification checks, …)
+  views/             shelter desk, funding record, receipts, verification
+docs/                project records, decisions, journal, screenshots
+test/                integration tests and browser tests
 ```
 
-Use a **disposable demo server**: the browser test creates fictional profiles, requests, updates, applications, and reports. Set `APP_URL` if it is on a different port, and `CHROMIUM_PATH` if needed. Desktop/mobile screenshots are written to `/tmp/pawfund-preview-*.png`. `test/browser-smoke.mjs` retains the earlier shorter workflow test.
+## Project status
 
-## Administration and hosting
+PAWFUND Me is a **portfolio project and working demo**. It has not been deployed for real shelters yet. Before going live, it needs hosting with backups, HTTPS, and Data Privacy Act paperwork (a privacy impact assessment and a data protection officer).
 
-For a real instance, bootstrap an admin with secure `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment bindings (minimum 12 characters). There is no live default password. Shared demo entry points exist only with demo mode enabled. An existing account is not reset by changing the bootstrap variables.
+## Documentation
 
-The server reads process variables. With a local ignored `.env`, use `node --env-file=.env server.js`. See `.env.example`. Configure HTTPS, a persistent disk, privacy/report operations, backups, and account recovery before accepting real users. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Hosting and payment-provider fees depend on the chosen service; zero ongoing cost is not guaranteed. The user specified `mendoza-i/pawfundme` as the canonical GitHub target on November 8, 2026 (Asia/Manila), with `main` only. See [the current publication record](docs/journal/2026-11-08-main-only.md) and [repository policy](docs/project/REPOSITORY_POLICY.md). The earlier configured-repository publication remains in its dated historical journal. The website has not been publicly deployed in this session.
+- [Developer guide](docs/DEVELOPER-GUIDE.md): setup details, environment variables, admin bootstrap, browser tests
+- [Project record](docs/PROJECT.md) and [decision records](docs/decisions/README.md)
+- [Architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md) and [versions](docs/VERSIONS.md)
+- [Brand guide](docs/BRAND.md)
+- [Deployment notes](docs/DEPLOYMENT.md)
+- [Development journal](docs/journal/)
 
-## Future revisions
+## License
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the modules and data boundaries. [docs/ROADMAP.md](docs/ROADMAP.md) separates completed functionality from future pilot work. [docs/VERSIONS.md](docs/VERSIONS.md) explains saved releases and separate portfolio deployments. The original V1 and every mascot revision remain available by tag. Source updates are compatible with existing records; older applications without a tracking reference remain available to their shelter through the workspace.
+No license has been chosen yet, so all rights are reserved by the author.
+
+---
+
+<p align="center">Made with love for the ones with paws, and the people with big hearts. 🐾</p>
