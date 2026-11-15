@@ -53,6 +53,11 @@ PAWFUND Me closes it. Every animal has a story you can follow from **rescue → 
 - **One shelter desk** for animals, care requests, care updates with receipt photos, gifts to confirm, and adoption applications with follow-up reminders.
 - **Free to join.** No platform fees. Donors pay you directly.
 - **Verified once a year.** See [Trust and safety](#trust-and-safety).
+- **A public profile page** with a cover photo, gallery, Facebook link, visiting hours, and a map. Shelters choose between an exact pin and an approximate area, which keeps home-based rescues safe.
+
+<p align="center">
+  <img src="docs/screenshots/shelter-profile.png" alt="A shelter's public profile page" width="860">
+</p>
 
 ## Transparency you can see
 

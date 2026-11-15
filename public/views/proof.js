@@ -242,8 +242,8 @@ function bindGiftCheck(state, api) {
 
 /* ---------- Shelter desk: photo pickers ---------- */
 
-export function photoPicker(name, photos = [], { label = "Photos", hint = "" } = {}) {
-  return `<div class="photo-picker" data-name="${esc(name)}"><span class="picker-label">${label}</span><div class="photo-thumbs">${photos.map((p, i) => thumb(p, i)).join("")}</div><label class="button outline small photo-add">Add photos<input class="photo-upload sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple></label><input type="hidden" name="${esc(name)}" value="${esc(JSON.stringify(photos))}"><p class="fine photo-status">${hint} Up to ${MAX_PHOTOS} images, each under 2 MB.</p></div>`;
+export function photoPicker(name, photos = [], { label = "Photos", hint = "", max = MAX_PHOTOS } = {}) {
+  return `<div class="photo-picker" data-name="${esc(name)}" data-max="${max}"><span class="picker-label">${label}</span><div class="photo-thumbs">${photos.map((p, i) => thumb(p, i)).join("")}</div><label class="button outline small photo-add">${max === 1 ? "Add photo" : "Add photos"}<input class="photo-upload sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple></label><input type="hidden" name="${esc(name)}" value="${esc(JSON.stringify(photos))}"><p class="fine photo-status">${hint} ${max === 1 ? "One image" : `Up to ${max} images`}, under 2 MB each.</p></div>`;
 }
 const thumb = (p, i) =>
   `<span class="photo-thumb"><img src="${esc(photoSrc(p))}" alt="">${i === 0 ? '<i class="cover">Cover</i>' : ""}<button type="button" class="photo-remove" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button></span>`;
@@ -268,8 +268,9 @@ function bindPhotoPickers(api) {
       button.disabled = true;
       try {
         for (const file of files) {
-          if (read().length >= MAX_PHOTOS) {
-            status.textContent = `You can add up to ${MAX_PHOTOS} images.`;
+          const max = Number(picker.dataset.max) || MAX_PHOTOS;
+          if (read().length >= max) {
+            status.textContent = max === 1 ? "Remove the current image first." : `You can add up to ${max} images.`;
             break;
           }
           if (file.size > 2000000) {

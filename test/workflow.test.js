@@ -58,7 +58,7 @@ const PNG = Buffer.from(
   "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c50000000049454e44ae426082",
   "hex",
 ).toString("base64");
-const VERIFY_CHECKS = { document: true, issuer: true, identity: true, facility: true, call: true, vet: true, payment: true };
+const VERIFY_CHECKS = { document: true, issuer: true, identity: true, facility: true, call: true, vet: true, payment: true, pin: true };
 async function verificationBody(staff) {
   const up = async () => (await req("verification-files", "POST", { data: PNG }, staff)).body.id;
   return {
@@ -1047,4 +1047,55 @@ test("shelter verification is strict, private and renewed every year", async (t)
   assert.equal((await req("shelters/" + sidA, "PATCH", { approved: false }, admin)).status, 200);
   assert.ok(!(await req("public")).body.shelters.some((s) => s.id === sidA));
   assert.equal((await req("shelters/" + sidA, "PATCH", { approved: true }, admin)).status, 200);
+});
+
+test("public shelter profile: photos, Facebook page and a privacy-safe map", async (t) => {
+  const pData = mkdtempSync(join(tmpdir(), "pawfund-profile-"));
+  await start({ DATA_DIR: pData });
+  t.after(async () => {
+    await stop();
+    rmSync(pData, { recursive: true, force: true });
+  });
+  const staff = (await req("demo-login", "POST", {})).cookie; // Little Paws Haven
+  const save = (b) => req("shelters/little-paws", "PATCH", b, staff);
+  const pub = async () => (await req("public")).body.shelters.find((s) => s.id === "little-paws");
+
+  // Demo profile has photos and an approximate map; raw coordinates are never public.
+  let s = await pub();
+  assert.equal(s.photos.length, 4);
+  assert.deepEqual(s.map, { lat: 14.65, lng: 121.05, exact: false });
+  assert.ok(!("lat" in s) && !("mapPrecision" in s));
+
+  // Locations: pasted coordinates and full Google Maps links work; short links and far-away places don't.
+  assert.equal((await save({ mapInput: "14.676041, 121.043700", mapPrecision: "area" })).status, 200);
+  assert.deepEqual((await pub()).map, { lat: 14.68, lng: 121.04, exact: false });
+  assert.equal((await save({ mapInput: "https://www.google.com/maps/place/X/@14.5869,121.1761,17z/data=!3d14.587111!4d121.176222", mapPrecision: "exact" })).status, 200);
+  assert.deepEqual((await pub()).map, { lat: 14.587111, lng: 121.176222, exact: true });
+  assert.equal((await save({ mapInput: "https://maps.app.goo.gl/abc123" })).status, 400);
+  assert.equal((await save({ mapInput: "51.5007, -0.1246" })).status, 400);
+  assert.equal((await save({ mapInput: "somewhere nice" })).status, 400);
+  assert.equal((await save({ mapInput: "" })).status, 200);
+  assert.equal((await pub()).map, null);
+
+  // Facebook must be a Facebook link; founded year must be sensible.
+  assert.equal((await save({ facebook: "https://example.com/page" })).status, 400);
+  assert.equal((await save({ facebook: "https://www.facebook.com/littlepawshaven" })).status, 200);
+  assert.equal((await save({ founded: "1700" })).status, 400);
+  assert.equal((await save({ founded: "2020", visiting: "Saturdays by appointment" })).status, 200);
+
+  // Gallery: uploaded images only, up to 12, and one profile picture.
+  const photo = (await req("photos", "POST", { data: PNG }, staff)).body.url;
+  assert.equal((await save({ photos: Array(13).fill(photo) })).status, 400);
+  assert.equal((await save({ photos: JSON.stringify(Array(12).fill(photo)) })).status, 200);
+  assert.equal((await save({ photos: ["/media/" + "b".repeat(24) + ".png"] })).status, 400);
+  assert.equal((await save({ logo: [photo, photo] })).status, 400);
+  assert.equal((await save({ logo: JSON.stringify([photo]) })).status, 200);
+  s = await pub();
+  assert.equal(s.photos.length, 12);
+  assert.equal(s.logo, photo);
+  assert.equal(s.facebook, "https://www.facebook.com/littlepawshaven");
+
+  // The review team can also correct a profile.
+  const admin = (await req("demo-login", "POST", { role: "admin" })).cookie;
+  assert.equal((await req("shelters/little-paws", "PATCH", { founded: "2019" }, admin)).status, 200);
 });

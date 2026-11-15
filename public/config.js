@@ -89,4 +89,12 @@ export const VERIFICATION_CHECKS = [
   ["call", "Live video call walk-through of the facility completed"],
   ["vet", "Partner veterinarian or clinic confirmed by phone"],
   ["payment", "Donation account holder matches the shelter or its representative"],
+  ["pin", "Public map pin is in the same barangay or town as the verified address"],
+];
+
+// Public shelter profile
+export const SHELTER_PHOTOS = 12; // public gallery, first photo is the cover
+export const MAP_PRECISION = [
+  ["area", "Approximate area only (about 1 km). Recommended if the shelter is also a home."],
+  ["exact", "Exact pin, with directions. Choose this only for a public facility."],
 ];

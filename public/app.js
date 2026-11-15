@@ -28,6 +28,7 @@ import {
 } from "./views/funding.js";
 import { gallery, proofSection, giftChooser, giftCheck, photoSrc, bindAll } from "./views/proof.js";
 import { bindVerify } from "./views/verify.js";
+import { avatar, coverOf, photoGrid, mapCard, verifiedCard, bindShelter } from "./views/shelter.js";
 const $ = (s) => document.querySelector(s);
 let state = {
   data: null,
@@ -175,7 +176,7 @@ function shelterCard(s) {
   const requests = state.data.campaigns.filter(
     (c) => c.shelter === s.id && !c.closed,
   );
-  return `<article class="card shelter-card"><div class="row"><span class="shelter-icon">${mascotMark}</span><span class="tag">${s.demo ? "Demo shelter" : "Approved listing"}</span></div><span class="location">⌖ ${esc(s.location)}</span><h3>${link("/shelter/" + s.id, esc(s.name))}</h3><p>${esc(s.description)}</p><div class="shelter-counts"><span><b>${animals.length}</b> little lives</span><span><b>${requests.length}</b> open requests</span></div>${link("/shelter/" + s.id, "Meet the shelter " + arrow, "text-link")}</article>`;
+  return `<article class="card shelter-card"><a class="shelter-card-cover" href="#/shelter/${s.id}" tabindex="-1" aria-hidden="true">${coverOf(s) ? `<img src="${esc(photoSrc(coverOf(s)))}" alt="" loading="lazy">` : ""}</a><div class="row">${avatar(s, "small")}<span class="tag verified-tag">✓ Verified</span>${s.demo ? '<span class="tag">Demo</span>' : ""}</div><span class="location">⌖ ${esc(s.location)}</span><h3>${link("/shelter/" + s.id, esc(s.name))}</h3><p>${esc(s.description)}</p><div class="shelter-counts"><span><b>${animals.length}</b> little lives</span><span><b>${requests.length}</b> open requests</span></div>${link("/shelter/" + s.id, "Meet the shelter " + arrow, "text-link")}</article>`;
 }
 function shelterDirectory() {
   let shelters = state.data.shelters.filter(
@@ -200,16 +201,34 @@ function shelterPage(id) {
   const history = state.data.updates
     .filter((u) => u.shelter === id)
     .sort((a, b) => b.created.localeCompare(a.created));
-  return `<div class="shelter-profile"><a class="back" href="#/shelters">← Meet our shelters</a><div class="shelter-cover"><div><span class="eyebrow">A SAFE PLACE FOR NEW BEGINNINGS</span><h1>${esc(s.name)}</h1><p>⌖ ${esc(s.location)} ${s.demo ? '<span class="tag">Fictional demo shelter</span> ' : ""}<span class="tag verified-tag" title="Official papers, ID, facility, vet and a video walk-through checked by the review team">✓ Verified${s.verifiedUntil ? " until " + date(s.verifiedUntil) : ""}</span></p></div><img src="/mascot.png?v=1.1.3" alt="" width="180" height="180"></div><div class="shelter-profile-body"><section><span class="eyebrow">MEET THE PEOPLE WHO SHOW UP</span><h2>Our little <em>corner of care.</em></h2><p class="lead">${esc(s.description)}</p><div class="shelter-counts large"><span><b>${animals.length}</b> animals in our story</span><span><b>${campaigns.filter((c) => !c.closed).length}</b> open care requests</span><span><b>${history.length}</b> care updates</span></div></section><aside class="desk-panel"><span class="eyebrow">SAY HELLO</span><h3>Kindness starts with a connection.</h3><p class="preline">${s.contact ? esc(s.contact) : "This shelter hasn’t added public contact details yet."}</p><p class="fine">${s.demo ? "This is a fictional profile for exploring the app." : "An approved listing is not a guarantee of every claim or outcome. Read each request and care update."}</p><button class="button outline share" data-share="${esc(s.name)}">Share this shelter ${arrow}</button></aside></div>${shelterFunding(state.data, s)}<section class="profile-section"><div class="section-top"><div><span class="eyebrow">A LITTLE HELP GOES A LONG WAY</span><h2>Care we can <em>make possible.</em></h2></div></div><div class="grid three">${campaigns.map(campaignCard).join("") || '<p class="empty">No care requests published yet.</p>'}</div></section><section class="profile-section"><div class="section-top"><div><span class="eyebrow">GET TO KNOW OUR LITTLE LIVES</span><h2>Paws with <em>possibilities.</em></h2></div></div><div class="grid three">${animals.map(animalCard).join("") || '<p class="empty">Animal profiles are coming soon.</p>'}</div></section><section class="profile-section"><span class="eyebrow">THE CARE RECORD</span><h2>Little updates. <em>Lasting care.</em></h2><div class="shelter-updates">${
-    history
-      .slice(0, 6)
-      .map(
-        (u) =>
-          `<article class="application"><div class="row"><span class="tag">${esc(u.label)}</span><time>${date(u.created)}</time></div><p class="preline">${esc(u.text)}</p>${link("/campaign/" + u.campaign, "Follow this care story " + arrow, "text-link")}</article>`,
-      )
-      .join("") ||
-    '<p class="empty">The shelter has not posted care updates yet.</p>'
-  }</div></section></div>`;
+  const reported = campaigns.reduce((t, c) => t + Number(c.reported || 0), 0);
+  const cover = coverOf(s);
+  const stat = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
+  const tab = (target, label) => `<button type="button" data-scroll="${target}">${label}</button>`;
+  return `<div class="sp-page"><a class="back" href="#/shelters">← Meet our shelters</a>
+  <div class="sp-cover">${cover ? `<img src="${esc(photoSrc(cover))}" alt="${esc(s.name)} shelter">` : `<img class="sp-cover-mascot" src="/mascot.png?v=1.1.3" alt="">`}</div>
+  <div class="sp-head">${avatar(s)}<div class="sp-title"><h1>${esc(s.name)}</h1><p class="sp-meta">⌖ ${esc(s.location)}${s.founded ? ` · Rescuing since ${esc(s.founded)}` : ""}</p><div class="sp-badges"><span class="tag verified-tag">✓ Verified${s.verifiedUntil ? " until " + date(s.verifiedUntil) : ""}</span>${s.demo ? '<span class="tag">Fictional demo shelter</span>' : ""}</div></div><div class="sp-actions"><button type="button" class="button" data-scroll="#sp-requests">Support a care request ${arrow}</button><button class="button outline share" data-share="${esc(s.name)}">Share</button>${s.facebook ? `<a class="button outline" href="${esc(s.facebook)}" target="_blank" rel="noopener noreferrer">Facebook ↗</a>` : ""}</div></div>
+  <div class="sp-stats">${stat(animals.filter((a) => a.status !== "Adopted").length, "animals in care")}${stat(animals.filter((a) => a.status === "Adopted").length, "adopted")}${stat(campaigns.filter((c) => !c.closed).length, "open care requests")}${stat(money(reported), "reported received")}${stat(history.length, "care updates")}</div>
+  <div class="sp-tabs" role="navigation" aria-label="On this page">${tab("#sp-about", "About")}${tab("#sp-photos", "Photos")}${tab("#sp-location", "Location")}${tab("#sp-requests", "Care requests")}${tab("#sp-animals", "Animals")}${tab("#sp-funding", "Funding")}${tab("#sp-updates", "Updates")}${tab("#proof", "Receipts")}</div>
+  <div class="sp-body"><aside class="sp-side">
+    <section class="sp-card" id="sp-about"><h3>About</h3><p class="preline">${esc(s.description)}</p><dl class="sp-facts">${s.visiting ? `<div><dt>Visiting</dt><dd>${esc(s.visiting)}</dd></div>` : ""}<div><dt>Contact</dt><dd>${s.contact ? esc(s.contact) : "No public contact details yet."}</dd></div>${s.facebook ? `<div><dt>Facebook</dt><dd><a href="${esc(s.facebook)}" target="_blank" rel="noopener noreferrer">${esc(s.facebook.replace(/^https:\/\/(www\.)?/, ""))}</a></dd></div>` : ""}</dl></section>
+    ${verifiedCard(s)}${mapCard(s)}
+    <section class="sp-card" id="sp-photos"><h3>Photos <span class="muted">${(s.photos || []).length || ""}</span></h3>${photoGrid(s)}</section>
+  </aside><div class="sp-main">
+    <section class="profile-section" id="sp-requests"><span class="eyebrow">A LITTLE HELP GOES A LONG WAY</span><h2>Care we can <em>make possible.</em></h2><div class="grid sp-grid">${campaigns.map(campaignCard).join("") || '<p class="empty">No care requests published yet.</p>'}</div></section>
+    <section class="profile-section" id="sp-animals"><span class="eyebrow">GET TO KNOW OUR LITTLE LIVES</span><h2>Paws with <em>possibilities.</em></h2><div class="grid sp-grid">${animals.map(animalCard).join("") || '<p class="empty">Animal profiles are coming soon.</p>'}</div></section>
+    <div id="sp-funding">${shelterFunding(state.data, s)}</div>
+    <section class="profile-section" id="sp-updates"><span class="eyebrow">THE CARE RECORD</span><h2>Little updates. <em>Lasting care.</em></h2><div class="shelter-updates">${
+      history
+        .slice(0, 6)
+        .map(
+          (u) =>
+            `<article class="application"><div class="row"><span class="tag">${esc(u.label)}</span><time>${date(u.created)}</time></div><p class="preline">${esc(u.text)}</p>${u.photos?.length ? `<div class="update-photos">${u.photos.map((p) => `<img src="${esc(photoSrc(p))}" alt="" loading="lazy">`).join("")}</div>` : ""}${link("/campaign/" + u.campaign, "Follow this care story " + arrow, "text-link")}</article>`,
+        )
+        .join("") || '<p class="empty">The shelter has not posted care updates yet.</p>'
+    }</div></section>
+    ${proofSection(state.data, history, { subject: s.name })}
+  </div></div></div>`;
 }
 function careProgress(stage) {
   const current = CARE_STAGES.indexOf(stage);
@@ -465,6 +484,7 @@ function bind() {
   drawCharts(state.data);
   bindAll(state, api, toast, refresh);
   bindVerify(state, api, toast, refresh);
+  bindShelter();
   const pause = document.querySelector(".ticker-pause");
   if (pause)
     pause.onclick = () => {

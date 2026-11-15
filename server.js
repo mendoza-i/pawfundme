@@ -23,6 +23,8 @@ import {
   ID_TYPES,
   VERIFICATION_FILES,
   VERIFICATION_CHECKS,
+  SHELTER_PHOTOS,
+  MAP_PRECISION,
 } from "./public/config.js";
 
 const production = process.env.NODE_ENV === "production";
@@ -134,7 +136,22 @@ if (demo && !get("shelters", "little-paws")) {
       demo: true,
     },
   ];
-  shelters.forEach((s) => put("shelters", s));
+  // Public profile extras. Locations are city centres, shown as approximate areas only.
+  const profiles = {
+    "little-paws": { founded: "2020", visiting: "Visits by appointment, Saturdays 9 am to 12 noon.", lat: 14.6516, lng: 121.0493 },
+    "second-chance": { founded: "2017", visiting: "Open for adopter visits on weekends. Message us first.", lat: 14.5869, lng: 121.1761 },
+    "island-tails": { founded: "2021", visiting: "We are a foster network. Meet-ups are arranged after an application.", lat: 10.3157, lng: 123.8854 },
+  };
+  shelters.forEach((s) =>
+    put("shelters", {
+      ...s,
+      ...profiles[s.id],
+      mapPrecision: "area",
+      facebook: "",
+      logo: "",
+      photos: [1, 2, 3, 4].map((n) => `shelter-${s.id}-${n}`),
+    }),
+  );
   const animals = [
     {
       id: "luna",
@@ -393,7 +410,7 @@ if (demo && !get("shelters", "little-paws")) {
       payment: [make("sample-payment-proof.svg")],
     };
   };
-  const allChecks = { document: true, issuer: true, identity: true, facility: true, call: true, vet: true, payment: true };
+  const allChecks = { document: true, issuer: true, identity: true, facility: true, call: true, vet: true, payment: true, pin: true };
   // Little Paws Haven: verified last year, renewal due in 40 days (shows the reminder).
   for (const [sid, until] of [["little-paws", 40], ["second-chance", 300], ["island-tails", 210]]) {
     const sh = get("shelters", sid);
@@ -431,6 +448,9 @@ if (demo && !get("shelters", "little-paws")) {
   // A new rescue group waiting in the review queue (not public until approved).
   put("shelters", {
     id: "hagdan-paws",
+    lat: 17.0836,
+    lng: 120.901,
+    mapPrecision: "area",
     name: "Hagdan Paws",
     location: "Sagada, Mountain Province",
     description: "A fictional volunteer rescue caring for street dogs along the rice terraces.",
@@ -550,7 +570,34 @@ const publicGift = (g) => ({
   received: g.decided,
 });
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
-const publicShelter = ({ paymentPending, paymentReviewNote, legacyGrace, ...s }) => s;
+const publicShelter = ({ paymentPending, paymentReviewNote, legacyGrace, lat, lng, mapPrecision, ...s }) => ({
+  ...s,
+  // Approximate areas are rounded here (about 1 km), so the exact spot never leaves the server.
+  map:
+    typeof lat === "number" && typeof lng === "number"
+      ? mapPrecision === "exact"
+        ? { lat, lng, exact: true }
+        : { lat: Math.round(lat * 100) / 100, lng: Math.round(lng * 100) / 100, exact: false }
+      : null,
+});
+// Reads a location from pasted coordinates or a full Google Maps link.
+function parseLocation(input) {
+  const t = text(input ?? "", "map location", 2000, false).trim();
+  if (!t) return null;
+  if (/(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t))
+    throw failure(400, "Short Google Maps links can’t be read. In Google Maps, long-press your shelter’s spot and copy the numbers that appear, like 14.6516, 121.0493.");
+  const m =
+    t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ||
+    t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ||
+    t.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i) ||
+    t.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+  if (!m) throw failure(400, "Paste coordinates like 14.6516, 121.0493, or a full Google Maps link.");
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (!(lat >= 4.2 && lat <= 21.5 && lng >= 116 && lng <= 127.5))
+    throw failure(400, "That location is outside the Philippines. Check the order: latitude first, like 14.65, 121.04.");
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+}
 const DAY = 86400000;
 const addDays = (iso, days) => new Date(Date.parse(iso) + days * DAY).toISOString();
 // A shelter is public only while approved AND its yearly verification is current.
@@ -632,7 +679,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; frame-src https://www.openstreetmap.org; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   );
   const send = (status, data) => {
     res.writeHead(status, {
@@ -1291,6 +1338,40 @@ const server = http.createServer(async (req, res) => {
               k === "description" ? 2000 : 500,
               k === "name" || k === "location",
             );
+        // Public profile: photos, logo, Facebook page, visiting info and map location.
+        if ("visiting" in b) s.visiting = text(b.visiting ?? "", "visiting information", 300, false);
+        if ("facebook" in b) {
+          s.facebook = url(b.facebook ?? "");
+          if (s.facebook && !/^https:\/\/(www\.|m\.|web\.)?(facebook|fb)\.com\//i.test(s.facebook))
+            throw failure(400, "Use your shelter’s Facebook page link, like https://www.facebook.com/yourshelter.");
+        }
+        if ("founded" in b) {
+          const f = text(b.founded ?? "", "year you started rescuing", 4, false);
+          if (f && (!/^(19|20)\d{2}$/.test(f) || Number(f) > new Date().getFullYear()))
+            throw failure(400, "Enter the year you started rescuing, like 2019.");
+          s.founded = f;
+        }
+        if ("photos" in b) {
+          let list = b.photos;
+          if (typeof list === "string") list = JSON.parse(list || "[]");
+          if (Array.isArray(list) && list.length > SHELTER_PHOTOS)
+            throw failure(400, `Add up to ${SHELTER_PHOTOS} shelter photos.`);
+          // photoList caps at the animal limit, so check in two halves.
+          s.photos = Array.isArray(list)
+            ? [...photoList(list.slice(0, 8), s.demo), ...photoList(list.slice(8), s.demo)]
+            : photoList(list, s.demo);
+        }
+        if ("logo" in b) {
+          const l = photoList(b.logo, s.demo) || [];
+          if (l.length > 1) throw failure(400, "Choose one profile picture.");
+          s.logo = l[0] || "";
+        }
+        if ("mapInput" in b) {
+          const loc = parseLocation(b.mapInput);
+          s.lat = loc ? loc.lat : null;
+          s.lng = loc ? loc.lng : null;
+        }
+        if ("mapPrecision" in b) s.mapPrecision = choice(b.mapPrecision, MAP_PRECISION.map(([k]) => k));
         if ("paymentUrl" in b || "paymentNote" in b) {
           const nextUrl = "paymentUrl" in b ? url(b.paymentUrl) : s.paymentUrl;
           const nextNote =
