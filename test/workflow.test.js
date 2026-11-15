@@ -53,6 +53,48 @@ async function stop() {
     p.kill();
   });
 }
+// A tiny valid PNG, used for uploads in tests.
+const PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c50000000049454e44ae426082",
+  "hex",
+).toString("base64");
+const VERIFY_CHECKS = { document: true, issuer: true, identity: true, facility: true, call: true, vet: true, payment: true };
+async function verificationBody(staff) {
+  const up = async () => (await req("verification-files", "POST", { data: PNG }, staff)).body.id;
+  return {
+    legalName: "Test Shelter Association",
+    docType: "Barangay certification of the rescue group",
+    docNumber: "TEST-123",
+    address: "1 Test Street, Pasig",
+    animalsInCare: 12,
+    operatingSince: "2019",
+    repName: "Test Person",
+    repRole: "Founder",
+    repPhone: "0917 123 4567",
+    idType: "Passport",
+    vetName: "Test Vet Clinic",
+    vetPhone: "02 8123 4567",
+    truthful: true,
+    privacy: true,
+    renewal: true,
+    files: {
+      registration: [await up()],
+      idFront: [await up()],
+      idBack: [await up()],
+      selfie: [await up()],
+      facility: [await up(), await up(), await up()],
+      payment: [await up()],
+    },
+  };
+}
+// The only way a shelter becomes public: submit verification, reviewer approves with every check.
+async function verifyShelter(staff, admin) {
+  const v = await req("verifications", "POST", await verificationBody(staff), staff);
+  assert.equal(v.status, 201, JSON.stringify(v.body));
+  const r = await req("verifications/" + v.body.id, "PATCH", { decision: "Approved", checks: VERIFY_CHECKS }, admin);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return v.body;
+}
 async function req(path, method = "GET", body, cookie = "") {
   const r = await fetch(base + path, {
     method,
@@ -157,11 +199,13 @@ test("end-to-end shelter, care, adoption, privacy and persistence workflow", asy
           password: "test-admin-password-123",
         })
       ).cookie;
+      // The old one-click approval is refused; only a completed verification publishes.
       assert.equal(
         (await req("shelters/" + sid, "PATCH", { approved: true }, admin))
           .status,
-        200,
+        400,
       );
+      await verifyShelter(newStaff, admin);
       assert.ok((await req("public")).body.shelters.some((s) => s.id === sid));
     },
   );
@@ -772,7 +816,7 @@ test("fresh production configuration contains no demo and supports approved dire
     ).status,
     200,
   );
-  await req("shelters/" + sid, "PATCH", { approved: true }, admin);
+  await verifyShelter(staff, admin);
   let s = (await req("public")).body.shelters[0];
   assert.equal(s.paymentUrl, "");
   assert.equal(s.paymentPending, undefined);
@@ -925,4 +969,82 @@ test("choose-what-to-fund gifts, receipt photos and photo slideshows", async (t)
   assert.equal(r.status, 200);
   assert.equal(r.body.image, photo);
   assert.equal((await req("animals/luna", "PATCH", { photos: Array(9).fill(photo) }, staff)).status, 400);
+});
+
+test("shelter verification is strict, private and renewed every year", async (t) => {
+  const vData = mkdtempSync(join(tmpdir(), "pawfund-verify-"));
+  await start({ DATA_DIR: vData });
+  t.after(async () => {
+    await stop();
+    rmSync(vData, { recursive: true, force: true });
+  });
+  const admin = (await req("demo-login", "POST", { role: "admin" })).cookie;
+  const demoStaff = (await req("demo-login", "POST", {})).cookie; // Little Paws Haven, due in 40 days
+  const register = async (email, name) => {
+    await req("register", "POST", { name, location: "Baguio", description: "Rescue", email, password: "a-long-test-password" });
+    return (await req("login", "POST", { email, password: "a-long-test-password" })).cookie;
+  };
+  const a = await register("a@test.example", "Shelter A");
+  const b = await register("b@test.example", "Shelter B");
+
+  // Requirements: declarations, every file slot, minimum facility photos, own files only.
+  let body = await verificationBody(a);
+  assert.equal((await req("verifications", "POST", { ...body, renewal: false }, a)).status, 400);
+  assert.equal((await req("verifications", "POST", { ...body, files: { ...body.files, facility: body.files.facility.slice(0, 2) } }, a)).status, 400);
+  assert.equal((await req("verifications", "POST", { ...body, files: { ...body.files, selfie: [] } }, a)).status, 400);
+  assert.equal((await req("verifications", "POST", { ...body, idExpiry: "2001-01-01" }, a)).status, 400);
+  const other = await verificationBody(b);
+  assert.equal((await req("verifications", "POST", { ...body, files: { ...body.files, idFront: other.files.idFront } }, a)).status, 400);
+  assert.equal((await req("verifications", "POST", body, admin)).status, 403);
+  // Only PDFs and images are accepted.
+  assert.equal((await req("verification-files", "POST", { data: Buffer.from("hello").toString("base64") }, a)).status, 400);
+  assert.equal((await req("verification-files", "POST", { data: Buffer.from("%PDF-1.4 test").toString("base64") }, a)).status, 201);
+
+  const v = await req("verifications", "POST", body, a);
+  assert.equal(v.status, 201);
+  assert.equal((await req("verifications", "POST", body, a)).status, 409); // already under review
+
+  // Files are private: owner and admin only, never public, never cached.
+  const fileUrl = v.body.files.idFront[0].url.slice(5);
+  const own = await fetch(base + fileUrl, { headers: { cookie: a } });
+  assert.equal(own.status, 200);
+  assert.match(own.headers.get("cache-control"), /no-store/);
+  assert.equal((await req(fileUrl, "GET", null, b)).status, 404);
+  assert.equal((await req(fileUrl, "GET")).status, 401);
+  assert.equal((await fetch(base.replace("/api/", "/media/") + v.body.files.idFront[0].id + ".png")).status, 404);
+
+  // Approval needs every check, and only the review team can decide.
+  const sidA = (await req("manage", "GET", null, a)).body.shelters[0].id;
+  assert.equal((await req("verifications/" + v.body.id, "PATCH", { decision: "Approved", checks: VERIFY_CHECKS }, a)).status, 403);
+  assert.equal((await req("verifications/" + v.body.id, "PATCH", { decision: "Approved", checks: { ...VERIFY_CHECKS, call: false } }, admin)).status, 400);
+  assert.equal((await req("verifications/" + v.body.id, "PATCH", { decision: "Changes requested" }, admin)).status, 400); // note required
+  const ok = await req("verifications/" + v.body.id, "PATCH", { decision: "Approved", checks: VERIFY_CHECKS }, admin);
+  assert.equal(ok.status, 200);
+  const shelterA = (await req("public")).body.shelters.find((s) => s.id === sidA);
+  assert.ok(shelterA, "approved shelter is public");
+  const days = (Date.parse(shelterA.verifiedUntil) - Date.now()) / 86400000;
+  assert.ok(days > 364 && days < 366, "valid for one year");
+  // Renewal opens only in the last 60 days.
+  assert.equal((await req("verifications", "POST", await verificationBody(a), a)).status, 409);
+
+  // Declining deletes that application's files.
+  const vb = await req("verifications", "POST", other, b);
+  const bFile = vb.body.files.selfie[0].url.slice(5);
+  assert.equal((await req("verifications/" + vb.body.id, "PATCH", { decision: "Declined", note: "Documents did not match." }, admin)).status, 200);
+  assert.equal((await req(bFile, "GET", null, b)).status, 404);
+
+  // Early renewal never loses days, and an approved renewal deletes the older files.
+  const before = (await req("public")).body.shelters.find((s) => s.id === "little-paws").verifiedUntil;
+  const renewal = await verificationBody(demoStaff);
+  const vr = await req("verifications", "POST", renewal, demoStaff);
+  assert.equal(vr.status, 201);
+  assert.equal(vr.body.type, "Renewal");
+  assert.equal((await req("verifications/" + vr.body.id, "PATCH", { decision: "Approved", checks: VERIFY_CHECKS }, admin)).status, 200);
+  const after = (await req("public")).body.shelters.find((s) => s.id === "little-paws").verifiedUntil;
+  assert.equal(Math.round((Date.parse(after) - Date.parse(before)) / 86400000), 365);
+
+  // Suspending hides a shelter; it can be reinstated while its verification is current.
+  assert.equal((await req("shelters/" + sidA, "PATCH", { approved: false }, admin)).status, 200);
+  assert.ok(!(await req("public")).body.shelters.some((s) => s.id === sidA));
+  assert.equal((await req("shelters/" + sidA, "PATCH", { approved: true }, admin)).status, 200);
 });

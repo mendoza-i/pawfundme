@@ -18,6 +18,7 @@ import {
   costItems,
 } from "../config.js";
 import { photoPicker, photosOf, giftsTab } from "./proof.js";
+import { verificationTab, verificationBanner, verificationState, adminVerifications } from "./verify.js";
 
 const tabs = [
   ["overview", "Your overview", "home"],
@@ -50,6 +51,7 @@ const icons = {
   gift: icon(
     '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1Zm0 0c2-4 6-4 6-1s-6 1-6 1Z"/>',
   ),
+  shield: icon('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>'),
   review: icon(
     '<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6Z"/><path d="m8 12 3 3 5-6"/>',
   ),
@@ -72,10 +74,10 @@ export function dashboard(state) {
     : all;
   const nav = [
     ...tabs,
-    ...(admin ? [["review", "Platform review", "review"]] : []),
+    ...(admin ? [["review", "Platform review", "review"]] : [["verification", "Verification", "shield"]]),
   ];
   if (!nav.some((t) => t[0] === state.tab)) state.tab = "overview";
-  return `<div class="workspace"><aside class="workspace-nav"><div class="workspace-brand">${mascotMark}<div><b>${admin ? "The kindness desk" : "Your shelter desk"}</b><span>${esc(s?.name || "PAWFUND Me")}</span></div></div><nav aria-label="Shelter workspace">${nav.map(([key, label, icon]) => `<button class="workspace-link ${state.tab === key ? "selected" : ""}" data-tab="${key}" ${state.tab === key ? 'aria-current="page"' : ""}><span class="nav-symbol" aria-hidden="true">${icons[icon]}</span>${label}${key === "applications" && m.applications.some((a) => a.status === "Submitted") ? `<span class="nav-count">${m.applications.filter((a) => a.status === "Submitted").length}</span>` : ""}${key === "gifts" && (m.gifts || []).some((g) => g.status === "Pledged") ? `<span class="nav-count">${m.gifts.filter((g) => g.status === "Pledged").length}</span>` : ""}</button>`).join("")}</nav><div class="workspace-bottom">${s?.approved ? link("/shelter/" + s.id, "View public shelter " + arrow, "text-link") : "<p>Your profile will be public after approval.</p>"}<button id="logout" class="text-button">Sign out</button></div></aside><section class="workspace-main"><div class="workspace-heading"><div><span class="eyebrow">${admin ? "PLATFORM & SHELTER MANAGEMENT" : "A LITTLE CARE BEHIND THE SCENES"}</span><h1>${state.tab === "overview" ? "Good things <em>happen here.</em>" : esc(nav.find((t) => t[0] === state.tab)?.[1])}</h1><p>${state.tab === "overview" ? "A small team. A whole lot of heart. Here’s what needs your care." : "Every little detail helps someone take the next step."}</p></div><span class="workspace-badge">${admin ? "Admin" : "Shelter"} workspace</span></div>${
+  return `<div class="workspace"><aside class="workspace-nav"><div class="workspace-brand">${mascotMark}<div><b>${admin ? "The kindness desk" : "Your shelter desk"}</b><span>${esc(s?.name || "PAWFUND Me")}</span></div></div><nav aria-label="Shelter workspace">${nav.map(([key, label, icon]) => `<button class="workspace-link ${state.tab === key ? "selected" : ""}" data-tab="${key}" ${state.tab === key ? 'aria-current="page"' : ""}><span class="nav-symbol" aria-hidden="true">${icons[icon]}</span>${label}${key === "applications" && m.applications.some((a) => a.status === "Submitted") ? `<span class="nav-count">${m.applications.filter((a) => a.status === "Submitted").length}</span>` : ""}${key === "verification" && !["current", "review"].includes(verificationState(s, m.verifications).key) ? '<span class="nav-count" aria-label="needs attention">!</span>' : ""}${key === "review" && (all.verifications || []).some((v) => v.status === "Submitted") ? `<span class="nav-count">${all.verifications.filter((v) => v.status === "Submitted").length}</span>` : ""}${key === "gifts" && (m.gifts || []).some((g) => g.status === "Pledged") ? `<span class="nav-count">${m.gifts.filter((g) => g.status === "Pledged").length}</span>` : ""}</button>`).join("")}</nav><div class="workspace-bottom">${s?.approved ? link("/shelter/" + s.id, "View public shelter " + arrow, "text-link") : "<p>Your profile will be public after approval.</p>"}<button id="logout" class="text-button">Sign out</button></div></aside><section class="workspace-main"><div class="workspace-heading"><div><span class="eyebrow">${admin ? "PLATFORM & SHELTER MANAGEMENT" : "A LITTLE CARE BEHIND THE SCENES"}</span><h1>${state.tab === "overview" ? "Good things <em>happen here.</em>" : esc(nav.find((t) => t[0] === state.tab)?.[1])}</h1><p>${state.tab === "overview" ? "A small team. A whole lot of heart. Here’s what needs your care." : "Every little detail helps someone take the next step."}</p></div><span class="workspace-badge">${admin ? "Admin" : "Shelter"} workspace</span></div>${
     admin
       ? select(
           "Manage shelter",
@@ -84,7 +86,7 @@ export function dashboard(state) {
           s?.id,
         )
       : ""
-  }${s && !s.approved ? '<div class="gentle-note">Your shelter is awaiting approval. Prepare your animals and requests here; your listing stays private until approved.</div>' : ""}${body(state, m, s, all)}</section></div>`;
+  }${s && !admin && state.tab !== "verification" ? verificationBanner(s, m.verifications) : ""}${body(state, m, s, all)}</section></div>`;
 }
 function body(state, m, s, all) {
   const admin = state.user.role === "admin";
@@ -153,6 +155,7 @@ function body(state, m, s, all) {
       '<p class="empty">Your first care update will appear here.</p>'
     }</div></div>`;
   if (state.tab === "gifts") return giftsTab(m);
+  if (state.tab === "verification" && !admin) return verificationTab(m, s);
   if (state.tab === "applications") {
     const filter = state.applicationFilter || "All";
     const list = m.applications
@@ -172,7 +175,7 @@ function campaignForm(c = {}, m) {
   return `<form class="editor" data-kind="campaigns" data-id="${c.id || ""}"><span class="eyebrow">A CLEAR REQUEST FOR CARE</span><h2>${c.id ? "Edit care request" : "A little help starts here."}</h2>${field("Title", "title", "text", c.title, 'required maxlength="3000"')}${area("Description", "description", c.description, 'required maxlength="3000"')}<div class="form-grid">${select("Category", "category", CATEGORIES, c.category)}${select("Animal (optional)", "animal", [["", "Shelter-wide need"], ...m.animals.map((a) => [a.id, a.name])], c.animal)}${field("Target (PHP)", "target", "number", c.target ?? "", 'required min="1" max="100000000" step="0.01"')}${field("Shelter-reported total (PHP)", "reported", "number", c.reported || 0, 'required min="0" max="100000000" step="0.01"')}</div>${field("What changed in the reported total? (optional, shown publicly in the funding record)", "reportNote", "text", "", 'maxlength="200" placeholder="For example, GCash transfers received this week"')}${area("Cost breakdown", "costs", c.costs, 'required maxlength="3000"')}${area("What happens to unused funds or if plans change?", "unusedPolicy", c.unusedPolicy, 'required maxlength="3000"')}${select("Shelter-reported stage", "stage", CARE_STAGES, c.stage)}<label class="check"><input type="checkbox" name="published" ${c.published !== false ? "checked" : ""}> Publish this request when my shelter is approved</label><label class="check"><input type="checkbox" name="closed" ${c.closed ? "checked" : ""}> Close this funding request</label>${formEnd(c.id ? "Save request" : "Publish request")}</form>`;
 }
 function review(all) {
-  return `<section class="desk-panel"><h2>Shelter approvals</h2><p>Check shelter identity and contact information before approval.</p>${all.shelters.map((s) => `<article class="review-row"><div><h3>${esc(s.name)}</h3><p>${esc(s.location)} · ${esc(s.description)}</p><span class="tag">${s.approved ? "Public" : "Awaiting approval"}</span></div><button class="button small approve" data-id="${s.id}" data-approved="${!s.approved}">${s.approved ? "Unpublish" : "Approve listing"}</button></article>`).join("")}</section><section class="desk-panel spaced"><h2>Payment destinations</h2><p>Confirm the account belongs to the shelter before making a new destination public.</p>${
+  return `${adminVerifications(all)}<section class="desk-panel spaced"><h2>Payment destinations</h2><p>Confirm the account belongs to the shelter before making a new destination public.</p>${
     all.shelters
       .filter((s) => s.paymentPending)
       .map(

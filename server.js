@@ -6,7 +6,7 @@ import {
   timingSafeEqual,
   createHash,
 } from "node:crypto";
-import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, existsSync, writeFileSync, rmSync } from "node:fs";
 import { resolve, extname } from "node:path";
 
 import {
@@ -17,6 +17,12 @@ import {
   MIN_GIFT,
   MAX_PHOTOS,
   costItems,
+  VERIFICATION_VALID_DAYS,
+  RENEWAL_WINDOW_DAYS,
+  VERIFICATION_DOCUMENTS,
+  ID_TYPES,
+  VERIFICATION_FILES,
+  VERIFICATION_CHECKS,
 } from "./public/config.js";
 
 const production = process.env.NODE_ENV === "production";
@@ -26,6 +32,8 @@ const demo =
 const dir = resolve(process.env.DATA_DIR || "./data");
 mkdirSync(dir, { recursive: true });
 mkdirSync(resolve(dir, "photos"), { recursive: true });
+// Verification documents and IDs: never served from /media, only through an access-checked route.
+mkdirSync(resolve(dir, "private"), { recursive: true });
 const db = new DatabaseSync(resolve(dir, "pawfund.sqlite"));
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,id));
@@ -368,7 +376,102 @@ if (demo && !get("shelters", "little-paws")) {
     "shelter",
     "little-paws",
   );
+  // Demo verification. Files point at bundled illustrations marked SAMPLE; no real IDs.
+  const inDays = (n) => new Date(Date.now() + n * 86400000).toISOString();
+  const sampleFiles = (prefix) => {
+    const make = (asset) => {
+      const f = { id: id(), shelter: prefix, ext: "svg", asset, created: now() };
+      put("vfiles", f);
+      return f.id;
+    };
+    return {
+      registration: [make("sample-certificate.svg")],
+      idFront: [make("sample-id-front.svg")],
+      idBack: [make("sample-id-back.svg")],
+      selfie: [make("sample-selfie.svg")],
+      facility: [make("sample-facility-1.svg"), make("sample-facility-2.svg"), make("sample-facility-3.svg")],
+      payment: [make("sample-payment-proof.svg")],
+    };
+  };
+  const allChecks = { document: true, issuer: true, identity: true, facility: true, call: true, vet: true, payment: true };
+  // Little Paws Haven: verified last year, renewal due in 40 days (shows the reminder).
+  for (const [sid, until] of [["little-paws", 40], ["second-chance", 300], ["island-tails", 210]]) {
+    const sh = get("shelters", sid);
+    put("shelters", { ...sh, verifiedAt: daysAgo(365 - until), verifiedUntil: inDays(until) });
+  }
+  put("verifications", {
+    id: id(),
+    shelter: "little-paws",
+    type: "First verification",
+    status: "Approved",
+    legalName: "Little Paws Haven Rescue Group (fictional)",
+    docType: "Barangay certification of the rescue group",
+    docNumber: "DEMO-0001",
+    docExpiry: "",
+    address: "Fictional address, Baguio City",
+    animalsInCare: 18,
+    operatingSince: "2020",
+    repName: "Demo Representative",
+    repRole: "Founder",
+    repPhone: "0917 000 0000",
+    idType: "PhilSys National ID",
+    idExpiry: "",
+    vetName: "Happy Paws Vet Clinic (fictional)",
+    vetPhone: "074 000 0000",
+    vetLicense: "",
+    social: "",
+    files: {},
+    filesDeleted: daysAgo(325),
+    submitted: daysAgo(330),
+    reviewed: daysAgo(325),
+    checks: allChecks,
+    note: "",
+    reviewer: "demo",
+  });
+  // A new rescue group waiting in the review queue (not public until approved).
+  put("shelters", {
+    id: "hagdan-paws",
+    name: "Hagdan Paws",
+    location: "Sagada, Mountain Province",
+    description: "A fictional volunteer rescue caring for street dogs along the rice terraces.",
+    contact: "",
+    approved: false,
+    paymentUrl: "",
+    paymentNote: "",
+    demo: true,
+  });
+  put("verifications", {
+    id: id(),
+    shelter: "hagdan-paws",
+    type: "First verification",
+    status: "Submitted",
+    legalName: "Hagdan Paws Volunteers Association (fictional)",
+    docType: "Barangay certification of the rescue group",
+    docNumber: "DEMO-2026-0457",
+    docExpiry: inDays(200).slice(0, 10),
+    address: "Fictional street, Poblacion, Sagada, Mountain Province",
+    animalsInCare: 11,
+    operatingSince: "2022",
+    repName: "Demo Applicant",
+    repRole: "Lead volunteer",
+    repPhone: "0918 000 0000",
+    idType: "Driver’s license",
+    idExpiry: inDays(700).slice(0, 10),
+    vetName: "Mountain Vet Clinic (fictional)",
+    vetPhone: "074 000 1111",
+    vetLicense: "0000000",
+    social: "",
+    files: sampleFiles("hagdan-paws"),
+    submitted: daysAgo(1),
+  });
 }
+// Shelters approved before yearly verification existed get 90 days to verify.
+for (const sh of all("shelters"))
+  if (sh.approved && !sh.verifiedUntil) {
+    sh.verifiedUntil = new Date(Date.now() + 90 * 86400000).toISOString();
+    sh.legacyGrace = true;
+    put("shelters", sh);
+  }
 const failure = (status, message) =>
   Object.assign(new Error(message), { status });
 function text(value, name, max = 2000, required = true) {
@@ -447,7 +550,36 @@ const publicGift = (g) => ({
   received: g.decided,
 });
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
-const publicShelter = ({ paymentPending, paymentReviewNote, ...s }) => s;
+const publicShelter = ({ paymentPending, paymentReviewNote, legacyGrace, ...s }) => s;
+const DAY = 86400000;
+const addDays = (iso, days) => new Date(Date.parse(iso) + days * DAY).toISOString();
+// A shelter is public only while approved AND its yearly verification is current.
+const active = (s) =>
+  Boolean(s?.approved) && (!s.verifiedUntil || s.verifiedUntil > now());
+const fileView = (fid) => {
+  const f = get("vfiles", fid);
+  if (!f) return { id: fid, missing: true };
+  return {
+    id: f.id,
+    type: f.ext === "pdf" ? "pdf" : "image",
+    url: f.asset ? "/" + f.asset : "/api/verification-files/" + f.id,
+  };
+};
+const verificationView = (v) => ({
+  ...v,
+  files: Object.fromEntries(
+    Object.entries(v.files || {}).map(([k, list]) => [k, list.map(fileView)]),
+  ),
+});
+function deleteFiles(v) {
+  for (const list of Object.values(v.files || {}))
+    for (const fid of list) {
+      const f = get("vfiles", fid);
+      if (f && !f.asset) rmSync(resolve(dir, "private", f.id + "." + f.ext), { force: true });
+      db.prepare("DELETE FROM records WHERE kind='vfiles' AND id=?").run(fid);
+    }
+  v.filesDeleted = now();
+}
 const publicUser = (u) =>
   u ? { id: u.id, email: u.email, role: u.role, shelter: u.shelter } : null;
 const attempts = new Map();
@@ -575,7 +707,7 @@ const server = http.createServer(async (req, res) => {
       return send(200, { user: publicUser(user), demo });
     if (path === "/api/public" && req.method === "GET") {
       const shelters = all("shelters")
-        .filter((s) => s.approved)
+        .filter(active)
         .map(publicShelter);
       const ids = new Set(shelters.map((s) => s.id));
       const animals = all("animals").filter(
@@ -730,7 +862,7 @@ const server = http.createServer(async (req, res) => {
       return send(201, {
         ok: true,
         message:
-          "Account created. Sign in to prepare your shelter profile. An admin must approve it before it is public.",
+          "Account created. Sign in and open Verification in your shelter desk. Your shelter stays private until the review team verifies it.",
       });
     }
     if (path === "/api/reports" && req.method === "POST") {
@@ -753,7 +885,7 @@ const server = http.createServer(async (req, res) => {
       const a = get("animals", b.animal);
       if (
         !a ||
-        !get("shelters", a.shelter)?.approved ||
+        !active(get("shelters", a.shelter)) ||
         a.published === false ||
         a.status !== "Open for adoption"
       )
@@ -807,6 +939,10 @@ const server = http.createServer(async (req, res) => {
         gifts: all("gifts").filter(filter),
         applications: all("applications").filter(filter),
         reports: user.role === "admin" ? all("reports") : [],
+        verifications: all("verifications")
+          .filter(filter)
+          .sort((a, b) => b.submitted.localeCompare(a.submitted))
+          .map(verificationView),
       });
     }
     if (path === "/api/photos" && req.method === "POST") {
@@ -903,6 +1039,152 @@ const server = http.createServer(async (req, res) => {
       audit(user, "payment." + b.decision, shelter.id);
       return send(200, shelter);
     }
+    // ---------- Shelter verification ----------
+    if (path === "/api/verification-files" && req.method === "POST") {
+      requireUser(user);
+      if (user.role !== "shelter") throw failure(403, "Only shelter accounts upload verification files.");
+      limit(req, "vfiles", 40);
+      const b = await body(req);
+      const data = Buffer.from(text(b.data, "file", 2900000), "base64");
+      if (data.length > 2000000) throw failure(413, "Choose a file smaller than 2 MB.");
+      let ext;
+      if (data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ext = "png";
+      else if (data[0] === 255 && data[1] === 216 && data[2] === 255) ext = "jpg";
+      else if (data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WEBP") ext = "webp";
+      else if (data.toString("ascii", 0, 5) === "%PDF-") ext = "pdf";
+      else throw failure(400, "Use a PNG, JPEG or WebP photo, or a PDF.");
+      const f = { id: id(), shelter: user.shelter, ext, created: now() };
+      writeFileSync(resolve(dir, "private", f.id + "." + ext), data);
+      put("vfiles", f);
+      audit(user, "verification-file.uploaded", f.id);
+      return send(201, fileView(f.id));
+    }
+    const vfileMatch = path.match(/^\/api\/verification-files\/([a-f0-9]{24})$/);
+    if (vfileMatch && req.method === "GET") {
+      requireUser(user);
+      const f = get("vfiles", vfileMatch[1]);
+      if (!f || (user.role !== "admin" && user.shelter !== f.shelter))
+        throw failure(404, "File not found.");
+      const file = f.asset ? resolve("public", f.asset) : resolve(dir, "private", f.id + "." + f.ext);
+      if (!existsSync(file)) throw failure(404, "File not found.");
+      if (user.role === "admin") audit(user, "verification-file.viewed", f.id);
+      res.writeHead(200, {
+        "Content-Type": { png: "image/png", jpg: "image/jpeg", webp: "image/webp", pdf: "application/pdf", svg: "image/svg+xml" }[f.ext],
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+      });
+      return res.end(readFileSync(file));
+    }
+    if (path === "/api/verifications" && req.method === "POST") {
+      requireUser(user);
+      if (user.role !== "shelter") throw failure(403, "Only shelter accounts can apply.");
+      limit(req, "verifications", 10);
+      const s = get("shelters", user.shelter);
+      const mine = all("verifications").filter((v) => v.shelter === s.id);
+      if (mine.some((v) => v.status === "Submitted"))
+        throw failure(409, "Your verification is already being reviewed.");
+      if (s.verifiedUntil && Date.parse(s.verifiedUntil) - Date.now() > RENEWAL_WINDOW_DAYS * DAY)
+        throw failure(409, `Renewal opens ${RENEWAL_WINDOW_DAYS} days before your verification ends.`);
+      const b = await body(req);
+      const yes = (v) => v === true || v === "on";
+      if (!yes(b.truthful) || !yes(b.privacy) || !yes(b.renewal))
+        throw failure(400, "Tick all three declarations to submit.");
+      const files = {};
+      const owned = new Set(all("vfiles").filter((f) => f.shelter === s.id).map((f) => f.id));
+      for (const [key, label, min, max] of VERIFICATION_FILES) {
+        let list = b.files?.[key] ?? [];
+        if (typeof list === "string") {
+          try { list = JSON.parse(list || "[]"); } catch { list = null; }
+        }
+        if (!Array.isArray(list) || list.length < min || list.length > max)
+          throw failure(400, `${label}: add ${min === max ? min : min + " to " + max} ${max === 1 ? "file" : "files"}.`);
+        if (!list.every((fid) => typeof fid === "string" && owned.has(fid)))
+          throw failure(400, `${label}: upload the files again.`);
+        files[key] = list;
+      }
+      const used = Object.values(files).flat();
+      if (new Set(used).size !== used.length) throw failure(400, "Use each file only once.");
+      const expiry = text(b.docExpiry ?? "", "document expiry date", 10, false);
+      if (expiry && (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || expiry < now().slice(0, 10)))
+        throw failure(400, "The official document has expired. Renew it first, then apply.");
+      const idExpiry = text(b.idExpiry ?? "", "ID expiry date", 10, false);
+      if (idExpiry && (!/^\d{4}-\d{2}-\d{2}$/.test(idExpiry) || idExpiry < now().slice(0, 10)))
+        throw failure(400, "The representative’s ID has expired. Use a valid ID.");
+      const phone = (v, label) => {
+        const t = text(v, label, 20);
+        if (!/^(\+?63|0)9\d{2}[ -]?\d{3}[ -]?\d{4}$/.test(t) && !/^\+?[\d ()-]{7,20}$/.test(t))
+          throw failure(400, `Enter a valid ${label}.`);
+        return t;
+      };
+      const v = {
+        id: id(),
+        shelter: s.id,
+        type: s.verifiedUntil ? "Renewal" : "First verification",
+        status: "Submitted",
+        legalName: text(b.legalName, "registered name", 200),
+        docType: choice(b.docType, VERIFICATION_DOCUMENTS),
+        docNumber: text(b.docNumber, "document number", 80),
+        docExpiry: expiry,
+        address: text(b.address, "facility address", 400),
+        animalsInCare: Math.max(1, Math.min(5000, Math.floor(Number(b.animalsInCare)) || 0)),
+        operatingSince: text(b.operatingSince, "year you started rescuing", 4),
+        repName: text(b.repName, "representative’s full name", 120),
+        repRole: text(b.repRole, "representative’s role", 80),
+        repPhone: phone(b.repPhone, "representative’s mobile number"),
+        idType: choice(b.idType, ID_TYPES),
+        idExpiry,
+        vetName: text(b.vetName, "veterinarian or clinic name", 160),
+        vetPhone: phone(b.vetPhone, "clinic phone number"),
+        vetLicense: text(b.vetLicense ?? "", "veterinarian’s PRC license number", 20, false),
+        social: url(b.social ?? ""),
+        files,
+        submitted: now(),
+      };
+      if (!/^(19|20)\d{2}$/.test(v.operatingSince)) throw failure(400, "Enter the year you started rescuing, like 2019.");
+      put("verifications", v);
+      audit(user, "verification.submitted", v.id);
+      return send(201, verificationView(v));
+    }
+    const verifyMatch = path.match(/^\/api\/verifications\/([a-f0-9]{24})$/);
+    if (verifyMatch && req.method === "PATCH") {
+      requireUser(user);
+      if (user.role !== "admin") throw failure(403, "Only the review team can decide verifications.");
+      const v = get("verifications", verifyMatch[1]);
+      if (!v) throw failure(404, "Verification not found.");
+      if (v.status !== "Submitted") throw failure(409, "This verification has already been decided.");
+      const b = await body(req);
+      const decision = choice(b.decision, ["Approved", "Changes requested", "Declined"]);
+      const checks = Object.fromEntries(VERIFICATION_CHECKS.map(([k]) => [k, b.checks?.[k] === true]));
+      const note = text(b.note ?? "", "note to the shelter", 1500, decision !== "Approved");
+      if (decision === "Approved" && !Object.values(checks).every(Boolean))
+        throw failure(400, "Every check must be completed before approval.");
+      const s = get("shelters", v.shelter);
+      db.exec("BEGIN");
+      try {
+        Object.assign(v, { status: decision, checks, note, reviewed: now(), reviewer: user.id });
+        if (decision === "Approved") {
+          // Renewing early never loses days: the new year starts when the current one ends.
+          const from = s.verifiedUntil && s.verifiedUntil > now() ? s.verifiedUntil : now();
+          Object.assign(s, { approved: true, verifiedAt: now(), verifiedUntil: addDays(from, VERIFICATION_VALID_DAYS), legacyGrace: false });
+          put("shelters", s);
+          // Older documents are no longer needed once a newer set is approved.
+          for (const old of all("verifications"))
+            if (old.shelter === s.id && old.id !== v.id && !old.filesDeleted) {
+              deleteFiles(old);
+              put("verifications", old);
+            }
+        }
+        if (decision === "Declined") deleteFiles(v);
+        put("verifications", v);
+        audit(user, "verification." + decision.toLowerCase().replace(" ", "-"), v.id);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return send(200, verificationView(v));
+    }
     // Choose-what-to-fund: a donor picks an item and gets a reference to put in their transfer note.
     // No donor details are collected; the money still goes straight to the shelter.
     if (path === "/api/gifts" && req.method === "POST") {
@@ -911,7 +1193,7 @@ const server = http.createServer(async (req, res) => {
       const c = get("campaigns", String(b.campaign || ""));
       const s = c && get("shelters", c.shelter);
       const animalOk = !c?.animal || get("animals", c.animal)?.published !== false;
-      if (!c || !s?.approved || c.published === false || c.closed || !animalOk)
+      if (!c || !active(s) || c.published === false || c.closed || !animalOk)
         throw failure(400, "This care request isn’t accepting gifts right now.");
       const item = b.item ? costItems(c.costs).find((i) => i.id === b.item) : null;
       if (b.item && !item) throw failure(400, "Choose one of the listed items.");
@@ -995,6 +1277,10 @@ const server = http.createServer(async (req, res) => {
         if ("approved" in b) {
           if (user.role !== "admin")
             throw failure(403, "Only an admin can approve shelters.");
+          // Approving happens only through a verification review; this switch can
+          // suspend a shelter, or reinstate one whose verification is still current.
+          if (b.approved && !(s.verifiedUntil && s.verifiedUntil > now()))
+            throw failure(400, "Approve shelters by reviewing their verification.");
           s.approved = Boolean(b.approved);
         }
         for (const k of ["name", "location", "description", "contact"])

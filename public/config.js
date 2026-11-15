@@ -51,3 +51,42 @@ export function costItems(costs = "") {
     })
     .filter((i) => i.amount > 0);
 }
+
+// Shelter verification. Every shelter is checked before it goes public, and again every year.
+export const VERIFICATION_VALID_DAYS = 365;
+export const RENEWAL_WINDOW_DAYS = 60; // renewal opens this many days before expiry
+// At least one official document proving the shelter or rescue group exists.
+export const VERIFICATION_DOCUMENTS = [
+  "BAI Animal Welfare Certificate of Registration",
+  "SEC certificate of registration (non-stock, non-profit)",
+  "Mayor’s or business permit",
+  "Barangay certification of the rescue group",
+  "Endorsement from the city or municipal veterinary office",
+];
+export const ID_TYPES = [
+  "PhilSys National ID",
+  "Passport",
+  "Driver’s license",
+  "UMID",
+  "PRC ID",
+  "Postal ID",
+];
+// [key, label, minimum files, maximum files]
+export const VERIFICATION_FILES = [
+  ["registration", "Official document (photo or PDF, all pages)", 1, 4],
+  ["idFront", "Representative’s government ID, front", 1, 1],
+  ["idBack", "Representative’s government ID, back", 1, 1],
+  ["selfie", "Selfie of the representative holding the same ID", 1, 1],
+  ["facility", "Facility photos: entrance or sign, animal housing, animals in care", 3, 8],
+  ["payment", "Screenshot of the donation account showing the account holder’s name", 1, 1],
+];
+// Every box must be ticked by a reviewer before a shelter is approved.
+export const VERIFICATION_CHECKS = [
+  ["document", "Official document is clear, unedited and names this shelter"],
+  ["issuer", "Document number confirmed with the issuing office (BAI, SEC, LGU or barangay)"],
+  ["identity", "ID is valid, not expired, and matches the representative’s name and selfie"],
+  ["facility", "Facility photos are original (reverse image search) and match the address"],
+  ["call", "Live video call walk-through of the facility completed"],
+  ["vet", "Partner veterinarian or clinic confirmed by phone"],
+  ["payment", "Donation account holder matches the shelter or its representative"],
+];
