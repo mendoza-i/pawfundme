@@ -6,6 +6,7 @@ import {
   timingSafeEqual,
   createHash,
 } from "node:crypto";
+import { tmpdir } from "node:os";
 import { mkdirSync, readFileSync, existsSync, writeFileSync, rmSync } from "node:fs";
 import { resolve, extname } from "node:path";
 
@@ -28,11 +29,18 @@ import {
 } from "./public/config.js";
 
 const production = process.env.NODE_ENV === "production";
-const demo =
-  process.env.DEMO_MODE === "true" ||
-  (!production && process.env.DEMO_MODE !== "false");
-const dir = resolve(process.env.DATA_DIR || "./data");
-mkdirSync(dir, { recursive: true });
+// This is the demo version: sample shelters and animals load unless DEMO_MODE=false.
+const demo = process.env.DEMO_MODE !== "false";
+let dir = resolve(process.env.DATA_DIR || "./data");
+try {
+  mkdirSync(dir, { recursive: true });
+} catch (e) {
+  // Vercel only allows writing to its temporary folder. That is fine for sample data,
+  // but it gets wiped, so never do this quietly with real records.
+  if (!demo) throw e;
+  dir = resolve(tmpdir(), "pawfund");
+  mkdirSync(dir, { recursive: true });
+}
 mkdirSync(resolve(dir, "photos"), { recursive: true });
 // Verification documents and IDs: never served from /media, only through an access-checked route.
 mkdirSync(resolve(dir, "private"), { recursive: true });
@@ -631,7 +639,9 @@ const publicUser = (u) =>
   u ? { id: u.id, email: u.email, role: u.role, shelter: u.shelter } : null;
 const attempts = new Map();
 function limit(req, scope, max = 20) {
-  const key = req.socket.remoteAddress + scope;
+  // On Vercel every visitor shares one socket address, so use the one Vercel passes along.
+  const key =
+    ((demo && req.headers["x-vercel-forwarded-for"]) || req.socket.remoteAddress) + scope;
   const value = attempts.get(key) || { n: 0, start: Date.now() };
   if (Date.now() - value.start > 900000) {
     value.n = 0;
@@ -728,7 +738,7 @@ const server = http.createServer(async (req, res) => {
       if (
         req.headers.origin &&
         req.headers.origin !==
-          `${req.socket.encrypted ? "https" : "http"}://${req.headers.host}` &&
+          `${req.socket.encrypted || req.headers["x-forwarded-proto"] === "https" ? "https" : "http"}://${req.headers.host}` &&
         !(
           process.env.APP_ORIGIN &&
           req.headers.origin === process.env.APP_ORIGIN

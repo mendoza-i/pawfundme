@@ -28,6 +28,7 @@ import {
 } from "./views/funding.js";
 import { gallery, proofSection, giftChooser, giftCheck, photoSrc, bindAll } from "./views/proof.js";
 import { bindVerify } from "./views/verify.js";
+import { heroHearts, animatePage } from "./motion.js";
 import { avatar, coverOf, photoGrid, mapCard, verifiedCard, bindShelter } from "./views/shelter.js";
 const $ = (s) => document.querySelector(s);
 let state = {
@@ -81,7 +82,7 @@ function animalCard(a) {
 function home() {
   const d = state.data;
   const heroAnimal = d.animals.find((a) => a.id === "luna") || d.animals[0];
-  return `<section class="hero"><div class="hero-copy"><span class="eyebrow"><span class="little-dot"></span> SMALL ACTS. BIG HAPPY ENDINGS.</span><h1>A little help.<br>A <em>whole new</em><br>life.</h1><p>Help a shelter. Heal a little heart. Find your forever friend.<br class="desktop"> Every act of kindness has a story. Follow yours.</p><div class="hero-actions">${link("/campaigns", "Find a cause " + arrow, "button")}${link("/adopt", "Meet your new friend ♡", "button cream")}</div><div class="hero-foot"><span class="mini-mascot">${mascotMark}</span><span>For the ones with paws.<br><b>And the people with big hearts.</b></span></div></div><div class="hero-art"><div class="art-note">a little love<br>goes a long way ${heart}</div><img src="/mascot.png?v=1.1.3" alt="A brown Aspin and a calico cat cuddling a heart, the PAWFUND Me mascots" class="hero-mascot" fetchpriority="high" width="512" height="512"><span class="love-sticker">${heart} the cuddle club</span><div class="floating-note"><span class="round-icon">${heroAnimal ? img(heroAnimal) : mascotMark}</span><div><b>${heroAnimal ? "Meet " + esc(heroAnimal.name) : "A kinder next chapter"}</b><span>A small paw. A big new beginning.</span></div>${heroAnimal ? link("/animal/" + heroAnimal.id, arrow, "round-link") : link("/shelters", arrow, "round-link")}</div><span class="hero-spark" aria-hidden="true">${heart}</span><span class="hero-caption">${d.demo ? "FICTIONAL STORY · REAL POSSIBILITIES" : "SMALL SHELTERS · BIG HEARTS"}</span></div></section>${recordTicker(d)}<section class="section"><div class="section-top"><div><span class="eyebrow">A LITTLE GOES A LONG WAY</span><h2>Small needs. <em>Big possibilities.</em></h2><p>Real care starts with a specific need. Here’s how you can help.</p></div>${link("/campaigns", "Explore all causes " + arrow, "text-link")}</div><div class="grid three">${
+  return `<section class="hero"><div class="hero-copy"><span class="eyebrow"><span class="little-dot"></span> SMALL ACTS. BIG HAPPY ENDINGS.</span><h1>A little help.<br>A <em>whole new</em><br>life.</h1><p>Help a shelter. Heal a little heart. Find your forever friend.<br class="desktop"> Every act of kindness has a story. Follow yours.</p><div class="hero-actions">${link("/campaigns", "Find a cause " + arrow, "button")}${link("/adopt", "Meet your new friend ♡", "button cream")}</div><div class="hero-foot"><span class="mini-mascot">${mascotMark}</span><span>For the ones with paws.<br><b>And the people with big hearts.</b></span></div></div><div class="hero-art"><div class="art-note">a little love<br>goes a long way ${heart}</div>${heroHearts}<img src="/mascot.png?v=1.1.3" alt="A brown Aspin and a calico cat cuddling a heart, the PAWFUND Me mascots" class="hero-mascot" fetchpriority="high" width="512" height="512"><span class="love-sticker">${heart} the cuddle club</span><div class="floating-note"><span class="round-icon">${heroAnimal ? img(heroAnimal) : mascotMark}</span><div><b>${heroAnimal ? "Meet " + esc(heroAnimal.name) : "A kinder next chapter"}</b><span>A small paw. A big new beginning.</span></div>${heroAnimal ? link("/animal/" + heroAnimal.id, arrow, "round-link") : link("/shelters", arrow, "round-link")}</div><span class="hero-spark" aria-hidden="true">${heart}</span><span class="hero-caption">${d.demo ? "FICTIONAL STORY · REAL POSSIBILITIES" : "SMALL SHELTERS · BIG HEARTS"}</span></div></section>${recordTicker(d)}<section class="section"><div class="section-top"><div><span class="eyebrow">A LITTLE GOES A LONG WAY</span><h2>Small needs. <em>Big possibilities.</em></h2><p>Real care starts with a specific need. Here’s how you can help.</p></div>${link("/campaigns", "Explore all causes " + arrow, "text-link")}</div><div class="grid three">${
     d.campaigns
       .filter((c) => !c.closed)
       .slice(0, 3)
@@ -324,6 +325,7 @@ async function render() {
     (document.querySelector("main h1")?.textContent || "PAWFUND Me") +
     " · PAWFUND Me";
   bind();
+  animatePage(path, state.data.animals);
 }
 async function refresh() {
   state.data = await api("public");

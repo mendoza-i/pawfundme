@@ -37,6 +37,13 @@ export const select = (label, name, options, value = "") =>
 export const formEnd = (label) =>
   `<p class="form-error" role="alert"></p><button type="submit" class="button">${label}</button>`;
 
+// Paw prints that walk across page headings. Movement is in motion.css.
+const paw =
+  '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="4.6" cy="11" rx="2.2" ry="3"/><ellipse cx="9" cy="5.6" rx="2.3" ry="3.2"/><ellipse cx="15" cy="5.6" rx="2.3" ry="3.2"/><ellipse cx="19.4" cy="11" rx="2.2" ry="3"/><path d="M12 11c-3.4 0-6.4 3.9-6.4 6.9 0 2.2 1.7 3.1 3.3 3.1 1.2 0 2-.5 3.1-.5s1.9.5 3.1.5c1.6 0 3.3-.9 3.3-3.1C18.4 14.9 15.4 11 12 11Z"/></svg>';
+export const pawTrail = `<span class="paw-trail" aria-hidden="true">${[0, 1, 2, 3, 4, 5]
+  .map((i) => paw.replace("<svg", `<svg style="--i:${i};--side:${i % 2}"`))
+  .join("")}</span>`;
+
 export function title(eyebrow, heading, description) {
-  return `<section class="page-heading"><span class="eyebrow">${eyebrow}</span><h1>${heading}</h1><p>${description}</p></section>`;
+  return `<section class="page-heading"><span class="eyebrow">${eyebrow}</span><h1>${heading}</h1><p>${description}</p>${pawTrail}</section>`;
 }
